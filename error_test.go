@@ -881,3 +881,33 @@ func TestWalkStack(t *testing.T) {
 		}
 	})
 }
+
+//go:noinline
+func logLikeHelper() []byte { return CallerStack(1) }
+
+func firstFrame(t *testing.T, stack []byte) string {
+	t.Helper()
+	s, ok := strings.CutPrefix(string(stack), goroutineHeader)
+	if !ok {
+		t.Fatalf("no goroutine header: %q", stack)
+	}
+	first, _, _ := strings.Cut(s, "\n")
+	return first
+}
+
+func TestCallerStack(t *testing.T) {
+	t.Run("skip 0 starts at the caller", func(t *testing.T) {
+		if got := firstFrame(t, CallerStack(0)); !strings.HasSuffix(got, ".TestCallerStack.func1()") {
+			t.Errorf("first frame = %q", got)
+		}
+	})
+	t.Run("skip 1 skips the helper", func(t *testing.T) {
+		stack := logLikeHelper()
+		if got := firstFrame(t, stack); !strings.HasSuffix(got, ".TestCallerStack.func2()") {
+			t.Errorf("first frame = %q", got)
+		}
+		if strings.Contains(string(stack), "logLikeHelper") {
+			t.Errorf("helper frame should be skipped: %s", stack)
+		}
+	})
+}

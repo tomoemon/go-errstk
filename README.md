@@ -24,7 +24,7 @@ Capturing a stack trace therefore still requires a third-party package.
 
 | Library | Trace model | Where you annotate | Interop with `fmt.Errorf("%w")` / `errors.Join` | Tooling to enforce or automate it | API surface |
 | --- | --- | --- | --- | --- | --- |
-| errstk | Full stack, captured once per error chain | One `defer errstk.Wrap(&err)` per function | Yes, by design | Linter with `-fix`, standalone CLI, golangci-lint plugin | 4 functions |
+| errstk | Full stack, captured once per error chain | One `defer errstk.Wrap(&err)` per function | Yes, by design | Linter with `-fix`, standalone CLI, golangci-lint plugin | 5 functions |
 | [bracesdev/errtrace](https://github.com/bracesdev/errtrace) | Return-path trace, not a stack trace | Every `return` statement | Traversed, but the trace needs `errtrace.Wrap` at each return | CLI rewrite (`errtrace -w ./...`) and `go build -toolexec=errtrace` | Small |
 | [lainio/err2](https://github.com/lainio/err2) | Full stack and/or return trace | One `defer err2.Handle(&err)` per function, plus `try.To` at every call site | Yes | None (editor snippets only) | Large (`try`, `assert`) |
 | [rotisserie/eris](https://github.com/rotisserie/eris) | Full stack at creation | Every `eris.Wrap` site | Partial; formatting assumes eris errors | None | Medium, formatting-heavy |
@@ -282,6 +282,33 @@ errstk.WalkStack(err, func(_ error, frames []StackFrame) {
 })
 ```
 
+### `CallerStack`
+
+```go
+func CallerStack(skip int) []byte
+```
+
+Returns the call stack of the caller, formatted the same way as the stack of an error returned by `With` or `Wrap`. Use it in a helper such as a logger to attach a stack trace when the error being logged has none.
+
+- `skip` counts frames the same way as `runtime.Caller`: `0` starts the stack at the function that called `CallerStack`, `1` at its caller, and so on
+- Includes the `goroutine` header and uses `DefaultStackFrameFormatter`, so the output has the same shape as `ErrorStack`
+- Ignores `DefaultSkipFrames`; the caller always states how many frames to skip
+
+**Example - Logger helper:**
+
+```go
+// LogError logs err. When err has no stack trace, it attaches the stack
+// of the code that called LogError.
+func LogError(err error) {
+    if stack := errstk.ErrorStack(err); stack != "" {
+        log.Print(stack)
+        return
+    }
+    // Skip 1 frame so that the stack starts at LogError's caller, not at LogError.
+    log.Printf("%v\n%s", err, errstk.CallerStack(1))
+}
+```
+
 ## Formatting Options
 
 errstk supports standard Go format verbs:
@@ -534,6 +561,8 @@ errstk.DefaultMaxStackDepth = 50  // Default is 32
 ### Skip Stack Frames
 
 You can configure the number of stack frames to skip when capturing a stack trace. This is useful when you wrap `With` or `Wrap` in your own helper functions.
+
+This setting is global and applies to every `With` and `Wrap` call. To capture the caller's stack from a helper, such as a logger, without changing it, use [`CallerStack`](#callerstack) instead.
 
 **Example - Custom wrapper function:**
 
