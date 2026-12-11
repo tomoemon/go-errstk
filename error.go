@@ -95,6 +95,23 @@ func innerWithStack(err error, skip int) error {
 	}
 }
 
+// CallerStack returns the call stack of the caller, formatted the same way as
+// the stack of an error returned by With or Wrap.
+//
+// skip is the number of frames to skip above the caller of CallerStack,
+// in the same way as runtime.Caller: 0 starts the stack at the function
+// that called CallerStack, 1 at its caller, and so on. Use it in a helper
+// such as a logger to start the stack at the helper's caller.
+//
+// Unlike With and Wrap, CallerStack ignores DefaultSkipFrames.
+//
+//go:noinline
+func CallerStack(skip int) []byte {
+	// Skip 3 frames: CallerStack -> callers -> runtime.Callers
+	const innerSkip = 3
+	return formatStackFrames(stackFramesFromPC(callers(skip+innerSkip, DefaultMaxStackDepth)))
+}
+
 type withStack struct {
 	error
 	stack []uintptr
